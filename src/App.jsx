@@ -2,15 +2,20 @@ import { useState } from 'react';
 import mammoth from 'mammoth';
 import { Document,Packer,Paragraph } from 'docx';
 import * as pdfjsLib from "pdfjs-dist";
-import './App.css'
+import './App.css';
+import { GlobalWorkerOptions } from "pdfjs-dist";
 
+GlobalWorkerOptions.workerSrc = new URL(
+  "pdfjs-dist/build/pdf.worker.min.mjs",
+  import.meta.url
+).toString();
 
 function App() {
   const [sourceLanguage, setSourceLanguage] = useState("English");
   const [targetLanguage, setTargetLanguage] = useState("Vietnamese");
   const [chunks, setChunks] = useState([]);
   const [isTranslating, setisTranslating] = useState(false);
-  const [translatedText, setTranslatedText] = useState([]);
+  const [translatedText, setTranslatedText] = useState("");
 
   const hasFile = chunks.length > 0;
   const isDone = !isTranslating && translatedText.length > 0;
@@ -107,32 +112,41 @@ function App() {
     setisTranslating(true);
     
     const translatedChunks = [];
+    const BATCH_SIZE = 5;
 
-    for (const chunk of chunks) {
-      try {
-        const response = await fetch('/api/translate', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            text: chunk,
-            sourceLanguage,
-            targetLanguage,
-          }),
-        });
+    for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+      const batch = chunks.slice(i, i + BATCH_SIZE);
+
+      const results = await Promise.all(
+        batch.map(async (chunk) => {
+        try {
+          const response = await fetch('/api/translate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              text: chunk,
+              sourceLanguage,
+              targetLanguage,
+            }),
+          });
 
         if (!response.ok) {
+          const errorBody = await response.text()  // ← add this
+          console.error('API error body:', errorBody)  // 
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
         const data = await response.json();
-        translatedChunks.push(data.response);
+        return data.response;
       } catch (error) {
-        console.error('Error translating chunk:', error);
+          throw new Error(`Chunk failed: ${chunk.slice(0, 50)}`);
       }
+        
+      }));
+      translatedChunks.push(...results);
     }
-
     setTranslatedText(translatedChunks.join("\n\n"));
     setisTranslating(false);
   }

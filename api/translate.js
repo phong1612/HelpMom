@@ -17,6 +17,7 @@ Rules:
 - Return ONLY the translated text that translates text from one language to another. Please provide accurate translations while maintaining the original meaning and context of the text.`;
 
 export default async function handler(req, res) {
+    console.log("HF KEY exists:", !!process.env.HF_ACCESS_TOKEN)
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method not allowed" });
     }
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
 
 
         const response = await hf.chatCompletion({
-            model: "google/gemma-4-26B-A4B-it:preferred",
+            model: "google/gemma-4-26B-A4B-it",
             messages: [
                 {
                     role: "system",
